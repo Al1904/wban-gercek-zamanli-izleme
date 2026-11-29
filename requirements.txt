@@ -1,0 +1,5 @@
+# Köprü yazılımı (veri-akisi/bridge/cooja_bridge.py)
+paho-mqtt>=1.6
+# Analiz betikleri (analiz/)
+matplotlib>=3.5
+numpy>=1.21

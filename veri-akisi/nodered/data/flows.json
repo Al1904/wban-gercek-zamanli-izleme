@@ -1,0 +1,116 @@
+[
+  {
+    "id": "tab1",
+    "type": "tab",
+    "label": "WBAN Akisi",
+    "disabled": false,
+    "info": "MQTT (Mosquitto) -> kontrol/zenginlestirme -> Kafka"
+  },
+  {
+    "id": "broker1",
+    "type": "mqtt-broker",
+    "name": "Mosquitto",
+    "broker": "mosquitto",
+    "port": "1883",
+    "clientid": "node-red",
+    "autoConnect": true,
+    "usetls": false,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true
+  },
+  {
+    "id": "mqttin",
+    "type": "mqtt in",
+    "z": "tab1",
+    "name": "wban/# dinle",
+    "topic": "wban/#",
+    "qos": "0",
+    "datatype": "json",
+    "broker": "broker1",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 130,
+    "y": 120,
+    "wires": [
+      [
+        "enrich"
+      ]
+    ]
+  },
+  {
+    "id": "enrich",
+    "type": "function",
+    "z": "tab1",
+    "name": "Kontrol et ve zenginlestir",
+    "func": "// Gelen MQTT mesajini kontrol et ve zenginlestir\nconst p = msg.payload;\nif (typeof p !== 'object' || p === null || p.value === undefined || !p.sensor) {\n    node.warn('Gecersiz mesaj atlandi: ' + JSON.stringify(p));\n    return null;\n}\np.gateway = 'node-red';\np.received_at = Date.now();\np.delay_ms = p.received_at - p.ts;   // kopru -> Node-RED gecikmesi\nmsg.payload = p;\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 360,
+    "y": 120,
+    "wires": [
+      [
+        "tokafka"
+      ]
+    ]
+  },
+  {
+    "id": "tokafka",
+    "type": "function",
+    "z": "tab1",
+    "name": "Kafka'ya gonder (wban-raw)",
+    "func": "// Her mesaji Kafka'daki \"wban-raw\" konusuna yaz\nconst producer = context.get('producer');\nif (!producer) {\n    node.status({ fill: 'red', shape: 'ring', text: 'Kafka hazir degil' });\n    return null;\n}\nproducer.send({\n    topic: 'wban-raw',\n    messages: [{ key: String(msg.payload.node), value: JSON.stringify(msg.payload) }]\n}).then(() => {\n    const n = (context.get('sayac') || 0) + 1;\n    context.set('sayac', n);\n    node.status({ fill: 'green', shape: 'dot', text: 'Kafka\\'ya gonderilen: ' + n });\n}).catch(err => node.error('Kafka hatasi: ' + err.message, msg));\nreturn msg;",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "// Node baslarken Kafka'ya bir kez baglan\nconst kafka = new kafkajs.Kafka({ clientId: 'node-red', brokers: ['kafka:9092'] });\nconst producer = kafka.producer();\nnode.status({ fill: 'yellow', shape: 'ring', text: 'Kafka baglaniyor...' });\nreturn producer.connect().then(() => {\n    context.set('producer', producer);\n    context.set('sayac', 0);\n    node.status({ fill: 'green', shape: 'dot', text: 'Kafka bagli' });\n});",
+    "finalize": "const producer = context.get('producer');\nif (producer) { return producer.disconnect(); }",
+    "libs": [
+      {
+        "var": "kafkajs",
+        "module": "kafkajs"
+      }
+    ],
+    "x": 610,
+    "y": 120,
+    "wires": [
+      [
+        "debug1"
+      ]
+    ]
+  },
+  {
+    "id": "debug1",
+    "type": "debug",
+    "z": "tab1",
+    "name": "Canli veri",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "statusVal": "",
+    "statusType": "auto",
+    "x": 830,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "cmt1",
+    "type": "comment",
+    "z": "tab1",
+    "name": "Kopru -> Mosquitto -> [Node-RED] -> Kafka -> Spark -> InfluxDB -> Grafana",
+    "info": "",
+    "x": 360,
+    "y": 60,
+    "wires": []
+  }
+]
